@@ -1,6 +1,7 @@
 package org.nyanpasu.android
 
-import android.net.Uri
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,10 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nyanpasu.android.ui.NyanpasuTheme
+import org.nyanpasu.android.vpn.NyanpasuVpnService
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -70,14 +73,33 @@ private val destinations = listOf(
 @Composable
 private fun NyanpasuApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
-    var importedProfile by remember { mutableStateOf<String?>(null) }
+    var importedProfilePath by remember { mutableStateOf<String?>(null) }
     var importError by remember { mutableStateOf<String?>(null) }
+    var connected by remember { mutableStateOf(false) }
+    var pendingConnectProfile by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    fun startVpn(profilePath: String) {
+        val intent = Intent(context, NyanpasuVpnService::class.java)
+            .setAction(NyanpasuVpnService.ACTION_START)
+            .putExtra(NyanpasuVpnService.EXTRA_PROFILE_PATH, profilePath)
+        ContextCompat.startForegroundService(context, intent)
+        connected = true
+    }
+
+    val vpnPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            pendingConnectProfile?.let(::startVpn)
+        }
+        pendingConnectProfile = null
+    }
+
     val profilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+    ) { uri ->
         if (uri != null) {
             scope.launch {
                 runCatching {
@@ -91,10 +113,10 @@ private fun NyanpasuApp() {
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             target.outputStream().use { output -> input.copyTo(output) }
                         } ?: error("Unable to open selected file")
-                        target.name
+                        target.absolutePath
                     }
                 }.onSuccess {
-                    importedProfile = it
+                    importedProfilePath = it
                     importError = null
                 }.onFailure {
                     importError = it.message ?: "Profile import failed"
@@ -120,13 +142,30 @@ private fun NyanpasuApp() {
     ) { padding ->
         Surface(Modifier.fillMaxSize().padding(padding)) {
             when (selectedTab) {
-                0 -> HomeScreen()
-                1 -> ProfilesScreen(
-                    importedProfile = importedProfile,
-                    importError = importError,
-                    onImport = { profilePicker.launch(arrayOf("application/yaml", "text/yaml", "text/plain", "*/*")) }
+                0 -> HomeScreen(
+                    profilePath = importedProfilePath,
+                    connected = connected,
+                    onConnect = { path ->
+                        pendingConnectProfile = path
+                        val prepare = VpnService.prepare(context)
+                        if (prepare == null) startVpn(path) else vpnPermission.launch(prepare)
+                    },
+                    onDisconnect = {
+                        context.startService(
+                            Intent(context, NyanpasuVpnService::class.java)
+                                .setAction(NyanpasuVpnService.ACTION_STOP)
+                        )
+                        connected = false
+                    }
                 )
-                2 -> PlaceholderScreen("Traffic", "Connection monitoring will be connected to Mihomo's REST API.")
+                1 -> ProfilesScreen(
+                    importedProfilePath = importedProfilePath,
+                    importError = importError,
+                    onImport = {
+                        profilePicker.launch(arrayOf("application/yaml", "text/yaml", "text/plain", "*/*"))
+                    }
+                )
+                2 -> PlaceholderScreen("Traffic", "Live traffic and connection inspection will be added next.")
                 else -> PlaceholderScreen("Settings", "VPN mode, DNS, routing and core settings will live here.")
             }
         }
@@ -134,7 +173,12 @@ private fun NyanpasuApp() {
 }
 
 @Composable
-private fun HomeScreen() {
+private fun HomeScreen(
+    profilePath: String?,
+    connected: Boolean,
+    onConnect: (String) -> Unit,
+    onDisconnect: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -150,9 +194,18 @@ private fun HomeScreen() {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("VPN is disconnected", style = MaterialTheme.typography.titleLarge)
-                    Text("Mihomo engine is not connected yet.")
-                    Button(onClick = {}, enabled = false) { Text("Connect") }
+                    Text(if (connected) "VPN is starting / connected" else "VPN is disconnected",
+                        style = MaterialTheme.typography.titleLarge)
+                    Text(if (profilePath == null) "Import a Mihomo YAML profile to connect."
+                        else "Profile: ${File(profilePath).name}")
+                    if (connected) {
+                        Button(onClick = onDisconnect) { Text("Disconnect") }
+                    } else {
+                        Button(
+                            onClick = { profilePath?.let(onConnect) },
+                            enabled = profilePath != null
+                        ) { Text("Connect") }
+                    }
                 }
             }
         }
@@ -163,11 +216,12 @@ private fun HomeScreen() {
             }
         }
         item {
-            MetricCard("Active profile", "No profile selected", Modifier.fillMaxWidth())
+            MetricCard("Active profile", profilePath?.let { File(it).name } ?: "No profile selected",
+                Modifier.fillMaxWidth())
         }
         item {
             Text(
-                "This is the initial UI scaffold. VPN and traffic values will become live after the Mihomo bridge is integrated.",
+                "Traffic counters and live VPN state will be connected to the Mihomo event stream in the next step.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -188,7 +242,7 @@ private fun MetricCard(title: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 private fun ProfilesScreen(
-    importedProfile: String?,
+    importedProfilePath: String?,
     importError: String?,
     onImport: () -> Unit
 ) {
@@ -202,12 +256,12 @@ private fun ProfilesScreen(
             Icon(Icons.Default.Add, contentDescription = null)
             Text(" Import YAML")
         }
-        if (importedProfile != null) {
+        if (importedProfilePath != null) {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("Imported profile", style = MaterialTheme.typography.labelLarge)
-                    Text(importedProfile, style = MaterialTheme.typography.titleMedium)
-                    Text("Saved locally; core validation and activation are not wired yet.",
+                    Text("Selected profile", style = MaterialTheme.typography.labelLarge)
+                    Text(File(importedProfilePath).name, style = MaterialTheme.typography.titleMedium)
+                    Text("Stored in private app storage. The VPN service copies it into Mihomo's config directory.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
