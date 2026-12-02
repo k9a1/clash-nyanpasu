@@ -16,21 +16,42 @@ android {
         versionName = "0.1.0"
     }
 
-    buildFeatures {
-        compose = true
-    }
+    buildFeatures { compose = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    kotlinOptions { jvmTarget = "17" }
+}
+
+val mihomoVersion = "0.3.14"
+val mihomoAar = layout.buildDirectory.file("mihomo/libmihomo-android-v$mihomoVersion.aar")
+val mihomoSha256 = "7c3a68a4ef9afcb5018e167dc70fba7485652d0a0e29ba006703cf00fed9e230"
+
+val downloadMihomo by tasks.registering {
+    inputs.property("mihomoVersion", mihomoVersion)
+    outputs.file(mihomoAar)
+    doLast {
+        val target = mihomoAar.get().asFile
+        target.parentFile.mkdirs()
+        val url = "https://github.com/oviron/libmihomo-android/releases/download/v$ mihomoVersion/libmihomo-android-v$ mihomoVersion.aar".replace("$ ", "$")
+        java.net.URL(url).openStream().use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(target.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        check(digest.equals(mihomoSha256, ignoreCase = true)) {
+            "Mihomo AAR checksum mismatch: expected $mihomoSha256, got $digest"
+        }
     }
 }
 
 dependencies {
+    implementation(files(mihomoAar).builtBy(downloadMihomo))
+
     val composeBom = platform("androidx.compose:compose-bom:2026.01.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
