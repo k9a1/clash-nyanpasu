@@ -1,12 +1,16 @@
 package org.nyanpasu.android
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -53,15 +58,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nyanpasu.android.ui.NyanpasuTheme
 import org.nyanpasu.android.vpn.NyanpasuVpnService
+import org.nyanpasu.android.vpn.TrafficSample
+import org.nyanpasu.android.vpn.VpnState
+import org.nyanpasu.android.vpn.VpnStatus
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -91,7 +104,8 @@ private fun NyanpasuApp() {
     var activeId by remember { mutableStateOf(store.activeId()) }
     var operationError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var connected by remember { mutableStateOf(false) }
+    val vpnState by VpnStatus.state.collectAsStateWithLifecycle()
+    val speed by VpnStatus.speed.collectAsStateWithLifecycle()
     var pendingConnectProfile by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
@@ -105,7 +119,16 @@ private fun NyanpasuApp() {
             .setAction(NyanpasuVpnService.ACTION_START)
             .putExtra(NyanpasuVpnService.EXTRA_PROFILE_PATH, profilePath)
         ContextCompat.startForegroundService(context, intent)
-        connected = true
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* the VPN works without it; only the status notification is hidden */ }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     val vpnPermission = rememberLauncherForActivityResult(
@@ -146,7 +169,8 @@ private fun NyanpasuApp() {
             when (selectedTab) {
                 0 -> HomeScreen(
                     profile = activeProfile,
-                    connected = connected,
+                    state = vpnState,
+                    speed = speed,
                     onConnect = { profile ->
                         pendingConnectProfile = profile.path
                         val prepare = VpnService.prepare(context)
@@ -154,7 +178,6 @@ private fun NyanpasuApp() {
                     },
                     onDisconnect = {
                         context.startService(Intent(context, NyanpasuVpnService::class.java).setAction(NyanpasuVpnService.ACTION_STOP))
-                        connected = false
                     },
                     onProfiles = { selectedTab = 1 }
                 )
@@ -196,11 +219,13 @@ private fun NyanpasuApp() {
 @Composable
 private fun HomeScreen(
     profile: ProfileEntry?,
-    connected: Boolean,
+    state: VpnState,
+    speed: TrafficSample,
     onConnect: (ProfileEntry) -> Unit,
     onDisconnect: () -> Unit,
     onProfiles: () -> Unit
 ) {
+    val running = state is VpnState.Connecting || state is VpnState.Connected
     LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Text("Overview", style = MaterialTheme.typography.headlineMedium)
@@ -213,25 +238,51 @@ private fun HomeScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (connected) "VPN service requested" else "VPN is disconnected", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        when (state) {
+                            VpnState.Idle -> "VPN is disconnected"
+                            VpnState.Connecting -> "Connecting…"
+                            VpnState.Connected -> "VPN is connected"
+                            is VpnState.Failed -> "Connection failed"
+                        },
+                        style = MaterialTheme.typography.titleLarge
+                    )
                     Text(profile?.name ?: "No profile selected")
-                    if (connected) Button(onClick = onDisconnect) { Text("Disconnect") }
-                    else Button(onClick = { profile?.let(onConnect) }, enabled = profile != null) { Text("Connect") }
+                    if (running) Button(onClick = onDisconnect) { Text("Disconnect") }
+                    else Button(onClick = { profile?.let(onConnect) }, enabled = profile != null) {
+                        Text(if (state is VpnState.Failed) "Retry" else "Connect")
+                    }
                     if (profile == null) OutlinedButton(onClick = onProfiles) { Text("Add profile or subscription") }
                 }
             }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricCard("Download", "—", Modifier.weight(1f))
-                MetricCard("Upload", "—", Modifier.weight(1f))
+        if (state is VpnState.Failed) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Text(
+                    state.message,
+                    modifier = Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
             }
         }
         item {
-            Text("Live traffic counters and connection state are not wired yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("Download", formatSpeed(speed.down), Modifier.weight(1f))
+                MetricCard("Upload", formatSpeed(speed.up), Modifier.weight(1f))
+            }
         }
     }
 }
+
+private fun formatBytes(bytes: Long): String {
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.coerceAtLeast(0L).toDouble()
+    var unit = 0
+    while (value >= 1024 && unit < units.lastIndex) { value /= 1024; unit++ }
+    return if (unit == 0) "${value.toLong()} ${units[unit]}" else "%.1f %s".format(value, units[unit])
+}
+
+private fun formatSpeed(bytesPerSecond: Long): String = formatBytes(bytesPerSecond) + "/s"
 
 @Composable
 private fun MetricCard(title: String, value: String, modifier: Modifier = Modifier) {
@@ -334,9 +385,76 @@ private fun ProfilesScreen(
 
 @Composable
 private fun TrafficScreen() {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Traffic", style = MaterialTheme.typography.headlineMedium)
-        Text("Live traffic, active connections and per-app statistics are not connected to Mihomo yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val state by VpnStatus.state.collectAsStateWithLifecycle()
+    val speed by VpnStatus.speed.collectAsStateWithLifecycle()
+    val total by VpnStatus.total.collectAsStateWithLifecycle()
+    val history by VpnStatus.history.collectAsStateWithLifecycle()
+
+    LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            Text("Traffic", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                if (state is VpnState.Connected) "Live data from Mihomo, updated every second"
+                else "Connect to see live traffic",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("Download", formatSpeed(speed.down), Modifier.weight(1f))
+                MetricCard("Upload", formatSpeed(speed.up), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("Downloaded", formatBytes(total.down), Modifier.weight(1f))
+                MetricCard("Uploaded", formatBytes(total.up), Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Last ${VpnStatus.HISTORY_SIZE} seconds", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Sparkline(
+                        down = history.map { it.down },
+                        up = history.map { it.up },
+                        downColor = MaterialTheme.colorScheme.primary,
+                        upColor = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.fillMaxWidth().height(120.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("● Download", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                        Text("● Upload", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sparkline(
+    down: List<Long>,
+    up: List<Long>,
+    downColor: Color,
+    upColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier) {
+        val peak = maxOf(down.maxOrNull() ?: 0L, up.maxOrNull() ?: 0L, 1L).toFloat()
+        fun draw(values: List<Long>, color: Color) {
+            if (values.size < 2) return
+            val path = Path()
+            values.forEachIndexed { index, value ->
+                val x = size.width * index / (VpnStatus.HISTORY_SIZE - 1)
+                val y = size.height - size.height * (value / peak)
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, color, style = Stroke(width = 3.dp.toPx()))
+        }
+        drawLine(Color.Gray.copy(alpha = 0.3f), Offset(0f, size.height), Offset(size.width, size.height))
+        draw(down, downColor)
+        draw(up, upColor)
     }
 }
 

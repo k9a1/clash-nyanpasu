@@ -64,7 +64,7 @@ class ProfileStore(context: Context) {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ClashNyanpasu-Android/0.1")
+            setRequestProperty("User-Agent", "clash.meta ClashNyanpasu-Android/0.1")
             setRequestProperty("Accept", "application/yaml, text/yaml, text/plain, */*")
         }
         try {
