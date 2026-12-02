@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URL
 import java.security.MessageDigest
 
@@ -19,6 +20,41 @@ android {
         versionName = "0.1.0"
     }
 
+    // Release builds are signed with the keystore from these environment variables
+    // (CI secrets). Without them they fall back to the debug key so the APK still installs.
+    signingConfigs {
+        create("release") {
+            val keystore = System.getenv("NYANPASU_KEYSTORE")
+            if (!keystore.isNullOrBlank()) {
+                storeFile = file(keystore)
+                storePassword = System.getenv("NYANPASU_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NYANPASU_KEY_ALIAS")
+                keyPassword = System.getenv("NYANPASU_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = if (System.getenv("NYANPASU_KEYSTORE").isNullOrBlank())
+                signingConfigs.getByName("debug") else signingConfigs.getByName("release")
+        }
+    }
+
+    // Clash.load(nativeLibraryDir) opens libclash.so by path, so the native libraries
+    // must be extracted to disk instead of being mapped straight from the APK.
+    packaging { jniLibs { useLegacyPackaging = true } }
+
+    // libclash.so is large; ship one APK per ABI plus a universal one.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {
@@ -26,8 +62,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions { jvmTarget = "17" }
 }
+
+kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 val mihomoVersion = "0.3.14"
 val mihomoAar = layout.buildDirectory.file("mihomo/libmihomo-android-v$mihomoVersion.aar")
