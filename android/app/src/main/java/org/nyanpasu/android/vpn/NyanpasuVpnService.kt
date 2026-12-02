@@ -106,7 +106,7 @@ class NyanpasuVpnService : VpnService(), TunInterface {
     }
 
     override fun protect(fd: Int) {
-        if (!protectSocket(fd)) Log.w(TAG, "VpnService.protect($fd) returned false")
+        if (!super.protect(fd)) Log.w(TAG, "VpnService.protect($fd) returned false")
     }
 
     override fun resolverProcess(protocol: Int, source: String, target: String, uid: Int): String = ""
