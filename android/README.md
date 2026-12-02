@@ -14,13 +14,14 @@ the Tauri desktop frontend and backend are not modified.
 - [x] Add HTTP(S) subscription URLs and download Mihomo YAML configurations
 - [x] Refresh and remove subscription profiles
 - [x] Select an active profile
+- [x] App icon, dark/light window theme, notification Disconnect action
 - [x] Persist DNS, TUN MTU, IPv6 and VPN bypass settings
 - [x] Pinned Mihomo Android JNI bridge (v0.3.14 / mihomo v1.19.34)
 - [x] SHA-256 verification of the downloaded native AAR
 - [x] Android VPN permission flow and foreground VpnService
 - [x] Initialize Mihomo, apply the imported profile and hand off the TUN fd
-- [ ] Report actual TUN startup failures back to the UI
-- [ ] Live connection state and traffic counters
+- [x] Report actual TUN startup failures back to the UI
+- [x] Live connection state, speed, totals and a 60 s traffic graph
 - [ ] Proxy group selection, delay tests and connection inspection
 - [ ] Subscription-provider-specific formats and authentication flows
 - [ ] Validate configuration with Mihomo before activating it
@@ -49,5 +50,10 @@ gradle :app:assembleDebug
 
 Requirements: JDK 17, Android SDK Platform 36 and Gradle 8.13 or newer.
 The first build downloads the pinned native AAR (about 45 MB) and verifies its
-SHA-256 checksum. The app has not yet been compiled or exercised on a device;
-the remaining UI and runtime-state work is tracked above.
+SHA-256 checksum. Release APKs (per ABI + universal) come from `gradle :app:assembleRelease`; set
+`NYANPASU_KEYSTORE`, `NYANPASU_KEYSTORE_PASSWORD`, `NYANPASU_KEY_ALIAS` and
+`NYANPASU_KEY_PASSWORD` to sign with your own key, otherwise the debug key is used.
+
+**Status:** the code has not been compiled or run on a device yet (the sandbox it was
+written in cannot reach Google's Maven). Push it and let the `Android build` workflow
+be the first compile; report any errors it prints.
