@@ -89,7 +89,7 @@ private fun NyanpasuApp() {
                             .ifBlank { "profile.yaml" }
                         val target = File(directory, safeName)
                         context.contentResolver.openInputStream(uri)?.use { input ->
-                            target.outputStream().use(input::copyTo)
+                            target.outputStream().use { output -> input.copyTo(output) }
                         } ?: error("Unable to open selected file")
                         target.name
                     }
