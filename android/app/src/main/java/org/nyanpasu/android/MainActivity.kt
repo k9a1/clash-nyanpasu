@@ -194,7 +194,7 @@ private fun HomeScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (connected) "VPN is starting / connected" else "VPN is disconnected",
+                    Text(if (connected) "VPN service requested" else "VPN is disconnected",
                         style = MaterialTheme.typography.titleLarge)
                     Text(if (profilePath == null) "Import a Mihomo YAML profile to connect."
                         else "Profile: ${File(profilePath).name}")
