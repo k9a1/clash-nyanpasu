@@ -98,6 +98,7 @@ class NyanpasuVpnService : VpnService() {
             val dns = settings.getString("dns", DNS_IPV4)?.trim().orEmpty().ifBlank { DNS_IPV4 }
             val mtu = settings.getInt("mtu", TUN_MTU).coerceIn(1280, 9000)
             val ipv6Enabled = settings.getBoolean("ipv6", true)
+            val allowBypass = settings.getBoolean("allowBypass", false)
 
             val builder = Builder()
                 .setSession("Clash Nyanpasu")
@@ -105,6 +106,7 @@ class NyanpasuVpnService : VpnService() {
                 .addAddress(TUN_IPV4, 30)
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer(dns)
+            if (allowBypass) builder.allowBypass()
             if (ipv6Enabled) {
                 builder.addAddress(TUN_IPV6, 126)
                     .addRoute("::", 0)
