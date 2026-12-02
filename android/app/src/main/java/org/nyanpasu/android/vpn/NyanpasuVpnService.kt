@@ -20,8 +20,25 @@ import java.io.File
  * Owns the Android VPN lifecycle and hands the established TUN fd to Mihomo.
  * The native bridge takes ownership of the detached fd after startTUN().
  */
-class NyanpasuVpnService : VpnService(), TunInterface {
+class NyanpasuVpnService : VpnService() {
     private var tunStarted = false
+
+    // Keep Android's Boolean-returning VpnService.protect separate from the
+    // bridge callback, whose TunInterface.protect method returns Unit.
+    private val tunInterface = object : TunInterface {
+        override fun protect(fd: Int) {
+            if (!this@NyanpasuVpnService.protect(fd)) {
+                Log.w(TAG, "VpnService.protect($fd) returned false")
+            }
+        }
+
+        override fun resolverProcess(
+            protocol: Int,
+            source: String,
+            target: String,
+            uid: Int
+        ): String = ""
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -90,7 +107,7 @@ class NyanpasuVpnService : VpnService(), TunInterface {
             val fd = descriptor.detachFd()
             Clash.startTUN(
                 fd = fd,
-                cb = this,
+                cb = tunInterface,
                 device = "nyanpasu",
                 stack = "system",
                 address = "$TUN_IPV4/30,$TUN_IPV6/126",
@@ -104,14 +121,6 @@ class NyanpasuVpnService : VpnService(), TunInterface {
             stopOnMainThread()
         }
     }
-
-    override fun protect(fd: Int) {
-        if (!super.protect(fd)) {
-            Log.w(TAG, "VpnService.protect($fd) returned false")
-        }
-    }
-
-    override fun resolverProcess(protocol: Int, source: String, target: String, uid: Int): String = ""
 
     private fun stopTunnel() {
         if (tunStarted) {
