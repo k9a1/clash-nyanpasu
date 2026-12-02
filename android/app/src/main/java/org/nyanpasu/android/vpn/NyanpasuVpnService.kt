@@ -105,8 +105,10 @@ class NyanpasuVpnService : VpnService(), TunInterface {
         }
     }
 
-    override fun protect(fd: Int) {
-        if (!super.protect(fd)) Log.w(TAG, "VpnService.protect($fd) returned false")
+    override fun protect(fd: Int): Boolean {
+        val protected = super.protect(fd)
+        if (!protected) Log.w(TAG, "VpnService.protect($fd) returned false")
+        return protected
     }
 
     override fun resolverProcess(protocol: Int, source: String, target: String, uid: Int): String = ""
