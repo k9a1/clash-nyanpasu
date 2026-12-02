@@ -9,8 +9,12 @@ the Tauri desktop frontend and backend are not modified.
 - [x] Standalone Gradle project
 - [x] Jetpack Compose / Material 3 mobile shell
 - [x] Bottom navigation: Home, Profiles, Traffic, Settings
-- [x] Import a local YAML file through Android's Storage Access Framework
-- [x] Store imported files in app-private storage
+- [x] Import and manage multiple local YAML profiles
+- [x] Store profiles in app-private storage
+- [x] Add HTTP(S) subscription URLs and download Mihomo YAML configurations
+- [x] Refresh and remove subscription profiles
+- [x] Select an active profile
+- [x] Persist DNS, TUN MTU, IPv6 and VPN bypass settings
 - [x] Pinned Mihomo Android JNI bridge (v0.3.14 / mihomo v1.19.34)
 - [x] SHA-256 verification of the downloaded native AAR
 - [x] Android VPN permission flow and foreground VpnService
@@ -18,7 +22,9 @@ the Tauri desktop frontend and backend are not modified.
 - [ ] Report actual TUN startup failures back to the UI
 - [ ] Live connection state and traffic counters
 - [ ] Proxy group selection, delay tests and connection inspection
-- [ ] Profile list, validation UX and subscription management
+- [ ] Subscription-provider-specific formats and authentication flows
+- [ ] Validate configuration with Mihomo before activating it
+- [ ] Profile list polish and subscription update scheduling
 
 ## Mihomo bridge
 
