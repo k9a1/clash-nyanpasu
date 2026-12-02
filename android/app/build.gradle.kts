@@ -36,7 +36,7 @@ val downloadMihomo by tasks.registering {
     doLast {
         val target = mihomoAar.get().asFile
         target.parentFile.mkdirs()
-        val url = "https://github.com/oviron/libmihomo-android/releases/download/v$ mihomoVersion/libmihomo-android-v$ mihomoVersion.aar".replace("$ ", "$")
+        val url = "https://github.com/oviron/libmihomo-android/releases/download/v${mihomoVersion}/libmihomo-android-v${mihomoVersion}.aar"
         java.net.URL(url).openStream().use { input ->
             target.outputStream().use { output -> input.copyTo(output) }
         }
