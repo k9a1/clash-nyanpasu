@@ -49,7 +49,7 @@ jobs:
           fetch-depth: 2
 
       - name: Install Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: latest
 
@@ -154,7 +154,7 @@ jobs:
 
       - name: Install Node.js
         if: env.RUN == 'true'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: latest
 
@@ -268,7 +268,7 @@ jobs:
 
       - name: Install Node.js
         if: env.RUN == 'true'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: latest
 
@@ -362,7 +362,7 @@ jobs:
 
       - name: Install Node.js
         if: env.RUN == 'true'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: latest
 
