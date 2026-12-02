@@ -10,24 +10,38 @@ the Tauri desktop frontend and backend are not modified.
 - [x] Jetpack Compose / Material 3 mobile shell
 - [x] Bottom navigation: Home, Profiles, Traffic, Settings
 - [x] Import a local YAML file through Android's Storage Access Framework
-- [x] Store imported files in the app-private `files/profiles` directory
-- [x] Android `VpnService` declaration and lifecycle entry point
-- [ ] Mihomo Android native library integration
-- [ ] TUN file descriptor hand-off and socket protection
-- [ ] Mihomo REST API client and runtime state
-- [ ] Profile parsing, validation, activation and subscription updates
-- [ ] Proxy group selection and connection inspection
+- [x] Store imported files in app-private storage
+- [x] Pinned Mihomo Android JNI bridge (v0.3.14 / mihomo v1.19.34)
+- [x] SHA-256 verification of the downloaded native AAR
+- [x] Android VPN permission flow and foreground VpnService
+- [x] Initialize Mihomo, apply the imported profile and hand off the TUN fd
+- [ ] Report actual TUN startup failures back to the UI
+- [ ] Live connection state and traffic counters
+- [ ] Proxy group selection, delay tests and connection inspection
+- [ ] Profile list, validation UX and subscription management
+
+## Mihomo bridge
+
+The app consumes the pinned
+[libmihomo-android v0.3.14](https://github.com/oviron/libmihomo-android/releases/tag/v0.3.14)
+AAR. Gradle downloads it during dependency resolution and verifies its SHA-256
+before using it. The bridge bundles mihomo v1.19.34 and supports
+`arm64-v8a`, `armeabi-v7a` and `x86_64`.
+
+The VPN service copies the selected YAML to its private Mihomo home directory,
+initializes the core, establishes an Android TUN interface, and transfers the
+detached file descriptor to the bridge. The bridge owns and closes that fd when
+the tunnel stops.
 
 ## Build
 
-Open this directory in Android Studio, or run:
+Open the `android/` directory in Android Studio, or run:
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-Requirements: JDK 17 and Android SDK Platform 36.
-
-The VPN connect control is intentionally disabled until the Mihomo bridge and
-TUN lifecycle are implemented. Imported YAML files are stored locally but are
-not yet validated or activated.
+Requirements: JDK 17, Android SDK Platform 36 and Gradle 8.13 or newer.
+The first build downloads the pinned native AAR (about 45 MB) and verifies its
+SHA-256 checksum. The app has not yet been compiled or exercised on a device;
+the remaining UI and runtime-state work is tracked above.
