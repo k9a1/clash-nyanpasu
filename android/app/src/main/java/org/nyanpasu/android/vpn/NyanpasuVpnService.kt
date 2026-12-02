@@ -94,25 +94,34 @@ class NyanpasuVpnService : VpnService() {
 
     private fun establishTunnel() {
         try {
-            val descriptor = Builder()
+            val settings = getSharedPreferences("vpn_settings", MODE_PRIVATE)
+            val dns = settings.getString("dns", DNS_IPV4)?.trim().orEmpty().ifBlank { DNS_IPV4 }
+            val mtu = settings.getInt("mtu", TUN_MTU).coerceIn(1280, 9000)
+            val ipv6Enabled = settings.getBoolean("ipv6", true)
+
+            val builder = Builder()
                 .setSession("Clash Nyanpasu")
-                .setMtu(TUN_MTU)
+                .setMtu(mtu)
                 .addAddress(TUN_IPV4, 30)
                 .addRoute("0.0.0.0", 0)
-                .addDnsServer(DNS_IPV4)
-                .addAddress(TUN_IPV6, 126)
-                .addRoute("::", 0)
-                .establish() ?: error("Android refused to establish the VPN")
+                .addDnsServer(dns)
+            if (ipv6Enabled) {
+                builder.addAddress(TUN_IPV6, 126)
+                    .addRoute("::", 0)
+            }
+            val descriptor = builder.establish()
+                ?: error("Android refused to establish the VPN")
 
             val fd = descriptor.detachFd()
+            val tunAddresses = if (ipv6Enabled) "$TUN_IPV4/30,$TUN_IPV6/126" else "$TUN_IPV4/30"
             Clash.startTUN(
                 fd = fd,
                 cb = tunInterface,
                 device = "nyanpasu",
                 stack = "system",
-                address = "$TUN_IPV4/30,$TUN_IPV6/126",
-                dns = DNS_IPV4,
-                mtu = TUN_MTU
+                address = tunAddresses,
+                dns = dns,
+                mtu = mtu
             )
             tunStarted = true
             Log.i(TAG, "Mihomo TUN started")
