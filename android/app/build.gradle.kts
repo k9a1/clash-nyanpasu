@@ -1,3 +1,6 @@
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -37,12 +40,12 @@ val downloadMihomo by tasks.registering {
         val target = mihomoAar.get().asFile
         target.parentFile.mkdirs()
         val url = "https://github.com/oviron/libmihomo-android/releases/download/v${mihomoVersion}/libmihomo-android-v${mihomoVersion}.aar"
-        java.net.URL(url).openStream().use { input ->
+        URL(url).openStream().use { input ->
             target.outputStream().use { output -> input.copyTo(output) }
         }
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val digest = MessageDigest.getInstance("SHA-256")
             .digest(target.readBytes())
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
         check(digest.equals(mihomoSha256, ignoreCase = true)) {
             "Mihomo AAR checksum mismatch: expected $mihomoSha256, got $digest"
         }
